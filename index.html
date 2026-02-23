@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Elite Password Security Dashboard</title>
+
+<style>
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+    font-family:'Segoe UI',sans-serif;
+    transition:background 0.3s ease,color 0.3s ease;
+}
+
+body{
+    min-height:100vh;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    padding:40px 20px;
+    background:black;
+    color:white;
+    overflow-x:hidden;
+}
+
+/* ===== DYNAMIC BACKGROUND ===== */
+#bgCanvas{
+    position:fixed;
+    inset:0;
+    z-index:-1;
+}
+
+/* Light Theme */
+body.light{
+    background:#f4f6f9;
+    color:#111;
+}
+
+.container{
+    width:100%;
+    max-width:950px;
+}
+
+.card{
+    width:100%;
+    padding:60px;
+    border-radius:30px;
+    background:rgba(0,0,0,0.6);
+    backdrop-filter:blur(15px);
+    box-shadow:0 40px 80px rgba(0,0,0,0.7);
+}
+
+body.light .card{
+    background:#ffffff;
+    box-shadow:0 20px 40px rgba(0,0,0,0.1);
+}
+
+/* Theme Toggle */
+.theme-toggle{
+    position:absolute;
+    top:20px;
+    right:25px;
+    cursor:pointer;
+    font-size:22px;
+}
+
+/* Header */
+.header{
+    text-align:center;
+    margin-bottom:30px;
+}
+
+.lock{
+    font-size:50px;
+    margin-bottom:10px;
+    transition:0.4s;
+}
+
+.lock.unlock{
+    color:#00ffcc;
+    text-shadow:0 0 25px #00ffcc;
+}
+
+.header h2{
+    font-size:26px;
+}
+
+.tagline{
+    font-size:14px;
+    opacity:0.8;
+}
+
+/* Input */
+.input-group{
+    position:relative;
+    margin-bottom:20px;
+}
+
+.input-group input{
+    width:100%;
+    padding:18px 90px 18px 18px;
+    border:none;
+    border-radius:16px;
+    background:rgba(255,255,255,0.15);
+    color:inherit;
+    font-size:18px;
+    outline:none;
+}
+
+body.light .input-group input{
+    background:#f0f0f0;
+}
+
+.icon{
+    position:absolute;
+    top:50%;
+    transform:translateY(-50%);
+    cursor:pointer;
+    font-size:18px;
+}
+
+.eye-icon{ right:50px; }
+.copy-icon{ right:18px; }
+
+/* Strength */
+.strength-meter{
+    height:22px;
+    background:#222;
+    border-radius:30px;
+    margin-bottom:15px;
+    overflow:hidden;
+}
+
+body.light .strength-meter{
+    background:#ddd;
+}
+
+#strength-bar{
+    height:100%;
+    width:0%;
+    border-radius:30px;
+    transition:0.4s ease;
+    box-shadow:0 0 20px #00ffcc;
+}
+
+#strength-text{
+    font-size:18px;
+    margin-bottom:8px;
+}
+
+#crack-time{
+    font-size:14px;
+    margin-bottom:15px;
+    opacity:0.8;
+}
+
+/* Suggestion Box */
+.suggestion-box{
+    margin-top:10px;
+    padding:15px;
+    border-radius:15px;
+    background:rgba(255,255,255,0.05);
+    font-size:14px;
+}
+
+body.light .suggestion-box{
+    background:#f0f0f0;
+}
+
+.generator{
+    margin-top:20px;
+    background:rgba(255,255,255,0.05);
+    padding:20px;
+    border-radius:18px;
+}
+
+body.light .generator{
+    background:#f0f0f0;
+}
+
+button{
+    width:100%;
+    padding:15px;
+    margin-top:15px;
+    border:none;
+    border-radius:16px;
+    background:linear-gradient(90deg,#00c6ff,#0072ff);
+    color:white;
+    font-size:16px;
+    cursor:pointer;
+}
+
+@media(max-width:768px){
+.card{
+    padding:35px 25px;
+}
+}
+</style>
+</head>
+
+<body>
+
+<canvas id="bgCanvas"></canvas>
+
+<div class="theme-toggle" onclick="toggleTheme()">🌙</div>
+
+<div class="container">
+<div class="card">
+
+<div class="header">
+    <div class="lock" id="lockIcon">🔒</div>
+    <h2>Password Strength Checker & Generator</h2>
+    <div class="tagline">Real-Time Security Analyzer & Generator</div>
+</div>
+
+<div class="input-group">
+    <input type="password" id="password" placeholder="Enter or Generate Password">
+    <span class="icon eye-icon" onclick="togglePassword()">👁</span>
+    <span class="icon copy-icon" onclick="copyPassword()">📋</span>
+</div>
+
+<div class="strength-meter">
+<div id="strength-bar"></div>
+</div>
+
+<div id="strength-text"></div>
+<div id="crack-time"></div>
+
+<div class="suggestion-box" id="suggestions">
+<strong>Suggestions:</strong>
+Start typing to see improvements...
+</div>
+
+<div class="generator">
+<label>Password Length:
+<input type="number" id="lengthInput" value="14" min="6" max="40">
+</label>
+<button onclick="generatePassword()">Generate Password</button>
+</div>
+
+</div>
+</div>
+
+<script>
+/* =========================
+   DYNAMIC BACKGROUND
+========================= */
+const canvas = document.getElementById("bgCanvas");
+const ctx = canvas.getContext("2d");
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+window.addEventListener("resize",()=>{
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+});
+
+let particles=[];
+const PARTICLE_COUNT=80;
+
+for(let i=0;i<PARTICLE_COUNT;i++){
+    particles.push({
+        x:Math.random()*canvas.width,
+        y:Math.random()*canvas.height,
+        vx:(Math.random()-0.5)*0.6,
+        vy:(Math.random()-0.5)*0.6
+    });
+}
+
+function animateBG(){
+    ctx.fillStyle="rgba(0,0,0,0.4)";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    particles.forEach(p=>{
+        p.x+=p.vx;
+        p.y+=p.vy;
+
+        if(p.x<0||p.x>canvas.width) p.vx*=-1;
+        if(p.y<0||p.y>canvas.height) p.vy*=-1;
+
+        ctx.beginPath();
+        ctx.arc(p.x,p.y,2,0,Math.PI*2);
+        ctx.fillStyle="rgba(0,255,255,0.7)";
+        ctx.fill();
+    });
+
+    for(let i=0;i<particles.length;i++){
+        for(let j=i+1;j<particles.length;j++){
+            let dx=particles[i].x-particles[j].x;
+            let dy=particles[i].y-particles[j].y;
+            let dist=Math.sqrt(dx*dx+dy*dy);
+            if(dist<120){
+                ctx.strokeStyle="rgba(0,255,255,"+(1-dist/120)*0.3+")";
+                ctx.beginPath();
+                ctx.moveTo(particles[i].x,particles[i].y);
+                ctx.lineTo(particles[j].x,particles[j].y);
+                ctx.stroke();
+            }
+        }
+    }
+
+    requestAnimationFrame(animateBG);
+}
+animateBG();
+
+/* =========================
+   PASSWORD LOGIC
+========================= */
+
+const passwordInput=document.getElementById("password");
+const strengthBar=document.getElementById("strength-bar");
+const strengthText=document.getElementById("strength-text");
+const crackTime=document.getElementById("crack-time");
+const lockIcon=document.getElementById("lockIcon");
+const suggestionBox=document.getElementById("suggestions");
+
+window.addEventListener("DOMContentLoaded",()=>{
+    const savedTheme=localStorage.getItem("theme");
+    if(savedTheme==="light") document.body.classList.add("light");
+});
+
+function toggleTheme(){
+    document.body.classList.toggle("light");
+    localStorage.setItem("theme",
+        document.body.classList.contains("light")?"light":"dark");
+}
+
+const unlockSound=new Audio("mixkit-gaming-lock-2848.wav");
+let soundReady=false;
+let alreadyUnlocked=false;
+
+document.addEventListener("click",()=>{
+if(!soundReady){
+unlockSound.play().then(()=>{
+unlockSound.pause();
+unlockSound.currentTime=0;
+soundReady=true;
+});
+}
+},{once:true});
+
+function togglePassword(){
+passwordInput.type=passwordInput.type==="password"?"text":"password";
+}
+
+function copyPassword(){
+if(!passwordInput.value)return;
+navigator.clipboard.writeText(passwordInput.value);
+alert("Password copied!");
+}
+
+function generatePassword(){
+let chars="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()";
+let password="";
+let length=parseInt(document.getElementById("lengthInput").value);
+for(let i=0;i<length;i++){
+password+=chars[Math.floor(Math.random()*chars.length)];
+}
+passwordInput.value=password;
+checkStrength();
+}
+
+passwordInput.addEventListener("input",checkStrength);
+
+function checkStrength(){
+let p=passwordInput.value;
+let score=0;
+let suggestions=[];
+
+if(p.length>=8)score++; else suggestions.push("Use at least 8 characters.");
+if(/[A-Z]/.test(p))score++; else suggestions.push("Add an uppercase letter.");
+if(/[a-z]/.test(p))score++; else suggestions.push("Add a lowercase letter.");
+if(/[0-9]/.test(p))score++; else suggestions.push("Include numbers.");
+if(/[^A-Za-z0-9]/.test(p))score++; else suggestions.push("Add special characters.");
+
+const colors=["#ff4b5c","#ff9800","#ffc107","#4caf50","#00ffcc"];
+const labels=["Very Weak","Weak","Medium","Strong","Very Strong 🔥"];
+const times=["Few seconds","Few minutes","Few hours","Few years","Centuries"];
+
+strengthBar.style.width=(score*20)+"%";
+strengthBar.style.background=colors[score-1]||"#ff4b5c";
+strengthText.textContent=labels[score-1]||"Very Weak";
+crackTime.textContent="Estimated crack time: "+(times[score-1]||"Few seconds");
+
+if(score>=4){
+if(!alreadyUnlocked && soundReady){
+unlockSound.play();
+alreadyUnlocked=true;
+}
+lockIcon.textContent="🔓";
+lockIcon.classList.add("unlock");
+}else{
+lockIcon.textContent="🔒";
+lockIcon.classList.remove("unlock");
+alreadyUnlocked=false;
+}
+
+if(suggestions.length>0){
+suggestionBox.innerHTML="<strong>Suggestions:</strong><ul><li>"+suggestions.join("</li><li>")+"</li></ul>";
+}else{
+suggestionBox.innerHTML="<strong>Great!</strong> Your password is strong. 🔐";
+}
+}
+</script>
+
+</body>
+</html>
